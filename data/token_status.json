@@ -1,0 +1,22 @@
+{
+  "checked_at": "2026-12-25T04:34:43+00:00",
+  "type": "USER",
+  "is_valid": true,
+  "expires_at": "never",
+  "data_access_expires_at": "2027-03-25T04:14:40+00:00",
+  "days_left": 89,
+  "scopes": [
+    "pages_show_list",
+    "business_management",
+    "instagram_basic",
+    "instagram_manage_comments",
+    "instagram_content_publish",
+    "pages_read_engagement",
+    "pages_read_user_content",
+    "pages_manage_posts",
+    "pages_manage_engagement",
+    "public_profile"
+  ],
+  "missing_for_instagram_and_replies": [],
+  "ok": true
+}
