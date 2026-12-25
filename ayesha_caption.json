@@ -1,0 +1,239 @@
+{
+ "default_topic": "halal_income",
+ "topics": {
+  "skills": {
+   "keywords": [],
+   "seo": "earning from your skills",
+   "tags": [
+    "#sidehustle",
+    "#skills",
+    "#workfromhome",
+    "#smallbusiness"
+   ],
+   "hooks": [
+    "Your skill can become your halal income 🛠️",
+    "Start earning with what you already know 💡",
+    "Honest work is worship 🤍"
+   ]
+  },
+  "business": {
+   "keywords": [],
+   "seo": "starting a small halal business",
+   "tags": [
+    "#smallbusiness",
+    "#entrepreneur",
+    "#businessideas",
+    "#startup"
+   ],
+   "hooks": [
+    "A small business idea with barakah 🌱",
+    "Start small, grow honest 📈",
+    "Trade the halal way 🤝"
+   ]
+  },
+  "trade": {
+   "keywords": [],
+   "seo": "honest trade in Islam",
+   "tags": [
+    "#honesttrade",
+    "#business",
+    "#ethicalbusiness",
+    "#trade"
+   ],
+   "hooks": [
+    "Islam's rules for honest trade 🤝",
+    "Fair trade brings barakah 🌿",
+    "Why honest sellers are blessed ✨"
+   ]
+  },
+  "riba": {
+   "keywords": [],
+   "seo": "avoiding interest (riba)",
+   "tags": [
+    "#interestfree",
+    "#islamicbanking",
+    "#riba",
+    "#debtfree"
+   ],
+   "hooks": [
+    "Why Islam forbids interest 🚫",
+    "Debt-free the halal way 🌙",
+    "Avoiding riba in daily life 🤍"
+   ]
+  },
+  "saving": {
+   "keywords": [],
+   "seo": "saving money the halal way",
+   "tags": [
+    "#savemoney",
+    "#budgeting",
+    "#moneytips",
+    "#personalfinance"
+   ],
+   "hooks": [
+    "A simple saving habit that works 💰",
+    "Small savings, big barakah 🌱",
+    "Budget like a believer 📒"
+   ]
+  },
+  "spending": {
+   "keywords": [],
+   "seo": "spending wisely in Islam",
+   "tags": [
+    "#budgeting",
+    "#moneymindset",
+    "#frugalliving",
+    "#personalfinance"
+   ],
+   "hooks": [
+    "Not too much, not too little ⚖️",
+    "Spend wisely, live peacefully 🌿",
+    "The Quran's rule for spending 📖"
+   ]
+  },
+  "charity": {
+   "keywords": [],
+   "seo": "charity and zakat that grow wealth",
+   "tags": [
+    "#zakat",
+    "#sadaqah",
+    "#charity",
+    "#giving"
+   ],
+   "hooks": [
+    "Charity never decreases wealth 🤍",
+    "Give, and watch the barakah grow 🌱",
+    "Zakat made simple 📒"
+   ]
+  },
+  "debt": {
+   "keywords": [],
+   "seo": "handling debt and loans honestly",
+   "tags": [
+    "#debtfree",
+    "#loans",
+    "#moneytips",
+    "#financialfreedom"
+   ],
+   "hooks": [
+    "Getting out of debt, step by step 🪜",
+    "Write your loans down 📝",
+    "Debt-free is peace of mind 🌙"
+   ]
+  },
+  "trust": {
+   "keywords": [],
+   "seo": "trust and tawakkul in earning",
+   "tags": [
+    "#tawakkul",
+    "#rizq",
+    "#trustallah",
+    "#barakah"
+   ],
+   "hooks": [
+    "Work hard, then trust Allah 🤲",
+    "Your rizq is written, keep working 🌙",
+    "Effort plus tawakkul ✨"
+   ]
+  },
+  "halal_income": {
+   "keywords": [],
+   "seo": "earning halal income",
+   "tags": [
+    "#halalincome",
+    "#rizq",
+    "#barakah",
+    "#earnmoney"
+   ],
+   "hooks": [
+    "Earn halal, live peaceful 🤍",
+    "Halal income, real barakah 🌿",
+    "Make your money halal ✨"
+   ]
+  },
+  "online": {
+   "keywords": [],
+   "seo": "halal ways to earn online",
+   "tags": [
+    "#earnonline",
+    "#freelancing",
+    "#workfromhome",
+    "#onlinebusiness"
+   ],
+   "hooks": [
+    "Halal ways to earn online 💻",
+    "Freelancing the honest way 🌐",
+    "Turn your phone into halal income 📱"
+   ]
+  },
+  "investing": {
+   "keywords": [],
+   "seo": "halal investing basics",
+   "tags": [
+    "#halalinvesting",
+    "#islamicfinance",
+    "#investing",
+    "#wealth"
+   ],
+   "hooks": [
+    "Halal investing, made simple 📈",
+    "Grow your money without riba 🌱",
+    "Islamic investing basics 📒"
+   ]
+  }
+ },
+ "niche_tags": [
+  "#halalincome",
+  "#islamicfinance",
+  "#halalmoney",
+  "#muslimentrepreneur",
+  "#barakah"
+ ],
+ "kinds": {
+  "verse": {
+   "niche_tags": [
+    "#halalincome",
+    "#islamicfinance",
+    "#quran",
+    "#barakah",
+    "#rizq"
+   ],
+   "seo_templates": [
+    "Halal money tips from the Quran: {author} on {seo}, with a practical step you can start today.",
+    "Islamic finance made simple: what {author} teaches about {seo}, explained in one minute.",
+    "Quran and money: {author} on {seo}. Earn halal, spend wisely, live with barakah."
+   ],
+   "hooks": [
+    "What the Quran says about your money 📖",
+    "A Quran verse every earner should know 🌙"
+   ]
+  },
+  "hadith": {
+   "niche_tags": [
+    "#halalincome",
+    "#hadith",
+    "#islamicfinance",
+    "#sunnah",
+    "#barakah"
+   ],
+   "seo_templates": [
+    "Halal income tips from the Sunnah: {author} on {seo}, with one practical step for today.",
+    "Prophetic advice on {seo}: a short hadith, explained simply with a real money tip.",
+    "Earn money the halal way: {author} on {seo}. Practical Islamic finance in one minute."
+   ],
+   "hooks": [
+    "Prophetic advice for your wallet 🤍",
+    "A hadith about honest earning ✨"
+   ]
+  }
+ },
+ "ctas": [
+  "📌 Save this for your next money decision.",
+  "💬 What's one halal earning idea you'd try? I'd love to read it."
+ ],
+ "follows": [
+  "Follow Ayesha Noor for halal money tips, twice a day 💰",
+  "Follow for honest ways to earn and save, every day 🌿",
+  "Follow for Islamic finance made simple ✨"
+ ]
+}

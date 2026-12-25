@@ -1,0 +1,169 @@
+# =====================================================================
+# CONFIGURATION  (operational settings — safe to commit)
+# Secrets live in .env (see .env.example)
+# =====================================================================
+
+source:
+  mode: quotes                 # quotes | rss | html
+  url: "https://example.com"   # used only for rss/html modes
+  rss_url: ""                  # used only for rss mode
+  max_items_per_run: 1         # one fresh quote per run
+
+  # HTML scraping selectors (only used when mode=html)
+  selectors:
+    item: "article"
+    title: ".entry-title"
+    link: "a"
+    image: "img"
+    excerpt: ".entry-content"
+
+  # Ayesha Noor: halal earning library (Quran verse + hadith, alternating, each with a practical money tip)
+  quotes:
+    library: "ayesha_library.json"   # each item has its own explanation (e) + question (k)
+    alternate_kinds: true      # verse, then hadith, then verse ...
+    backup_url: ""             # no random online quotes for this channel
+
+# ---- Reel style (word-by-word text over a nature video) ----
+reel:
+  enabled: true              # quotes mode -> vertical 1080x1920 Reel
+  seconds_per_word: 0.38     # reveal speed (lower = faster)
+  hold_seconds: 3.0          # how long the full quote stays at the end
+  lead_in_seconds: 0.6       # background only, before the first word
+  max_seconds: 90
+  min_seconds: 12            # Reels are never shorter than this (Facebook pays only for 10s+)
+  talk: true                 # after the quote she gives a practical tip + asks viewers a personal question (~60 s Reel)
+  talk_font_max: 78          # text size of the explanation on screen
+  question_label: "YOUR TURN"
+  question_hint: "Tell me in the comments \u2193"
+  question_hint_spoken: "Comment below."   # Ayesha says this at the very end
+  talk_end_hold: 2.8         # seconds the question stays on screen at the end
+  music_dir: "music"         # drop free .mp3 tracks here (optional); else silent
+  avatar:                    # Ayesha's photo talks under the quote (lips, smile, eyebrows, blinks, head)
+    enabled: true
+    style: "photos"            # photos = real photos listed in faces_file
+    faces_file: "ayesha_faces.json"   # Ayesha's 6 looks (made with: python prepare_avatar.py photos ayesha_)
+    photo_order: "rotate"      # rotate = a different photo every Reel | random
+    human_motion: true         # v9: moves like a real speaker (brows/nods on stressed words, breath before phrases, glances, blinks at pauses)
+    engine: "musetalk"         # musetalk = real AI lip-sync (slow on GitHub, ~15-30 min) | simple = quick photo warp
+    lip_match: true            # keeps her real lipstick lips the same size when talking and when closed
+    ai_detail: 0.5             # puts her real skin texture back around the AI mouth (0 = off)
+    lip_match_strength: 0.85   # 0 = off, 1 = exactly her photo's lip thickness
+    ai_frame_step: 2           # main pass: AI draws every 2nd lip frame (always finishes in time)
+    ai_fill: true              # then the AI also draws the in-between frames while time allows (most human lips)
+    ai_fill_share: 0.65        # fill pass stops at 65% of ai_max_minutes (~110 min) so the post is never late
+    ai_max_minutes: 170        # if the AI would take longer than this, use the simple mouth instead
+    open_frac: 0.15            # how wide the mouth opens on loud sounds
+    head_motion: 1.0           # 0 = still head, 1 = natural nods and sway
+    head_move: 1.0             # her head moves on its own (nods, tilts, small turns); 0 = off, 1.5 = livelier
+    head_turn: 1.0             # right-left head turns: 0 = none, 1 = clear, 1.4 = big
+    camera_sway: 0.35
+    backdrop: "photos"         # photos = her background is removed and a free photo is put behind her | room = original
+    backdrop_blur: 0.006       # soft blur of the photo behind her (0 = sharp)
+    backdrop_ids: [10, 11, 17, 28, 37, 54, 56, 82, 106, 110, 128, 152, 165, 189, 206, 213, 223, 235]   # free Unsplash photos (picsum.photos ids)          # gentle hand-held phone feel for the whole circle
+    hands: false               # hand gestures off (user: "remove hand")
+    badge: "cutout"            # cutout = no circle: Ayesha is cut out and stands in the video scene | circle = round badge
+    cutout_height: 760         # cutout mode: how tall she is in the video (pixels, from the bottom edge up)
+    cutout_head_room: 0.75     # cutout mode: space kept above her hijab (x face height)
+    blend_strength: 1.0        # cutout mode: how much her light/colour adapts to each background (0 = not at all)
+    size: 380                  # circle size in pixels
+    top_y: 1190                # distance of the circle from the top of the video
+    face_zoom: 2.9             # bigger = more of the head/hijab in the circle (2.9 = head + shoulders + photo behind)
+    face_center: 0.6           # where her face sits in the circle (bigger = face higher, more shoulders)
+  voice:                     # free AI voice-over (Kokoro, Apache-2.0 — commercial use OK)
+    enabled: true
+    voice: "af_heart"        # Ayesha: warm, clear female voice
+    speed: 0.9               # 1.0 = normal, lower = calmer
+    author_gap: 0.35         # pause before the author's name is read
+  watermark:                 # brand badge shown in the corner of every Reel
+    enabled: true
+    use_page_picture: true     # always use the Page's CURRENT profile picture
+    image: "page_photo.jpg"    # backup copy of the profile picture (if Facebook can't be reached)
+    text: "Ayesha Noor"
+    position: "top_right"      # top_right | top_left | bottom_right | bottom_left
+    top_y: 150                 # distance from the top edge (keeps it below the app's top bar)
+    logo_size: 112
+    logo_zoom: 0.85            # <1 zooms into the picture (bigger face)
+    font_size: 46
+    opacity: 0.92
+
+background:
+  keywords: ["sunrise", "ocean waves", "forest", "mountains", "lake", "clouds sky"]
+  mixkit_words: ["sunrise", "sunset", "sky", "cloud", "sun", "ocean", "sea", "wave", "mountain", "rain", "waterfall", "river", "lake", "forest", "valley", "flower", "field", "meadow", "garden", "tree"]
+  mixkit_avoid: ["traffic", "times square", "city", "street", "car", "people", "woman", "man ", "couple", "girl"]
+  local_dir: "backgrounds"   # your own clips (used first if present)
+  cache_dir: "downloads/backgrounds"
+  use_mixkit: true           # free curated clips, no key needed
+  use_wikimedia: true        # Creative Commons, no key (credit auto-added to caption)
+
+# ---- SEO caption + hashtags (used for quote Reels) ----
+caption:
+  max_hashtags: 5            # Instagram limit since Dec 2025 is 5 — do not raise
+  brand_line: ""             # empty = rotating "Follow Ayesha Noor ..." line from ayesha_caption.json
+  profile: "ayesha_caption.json"   # halal earning topics, hooks and hashtags
+  ai:                        # OPTIONAL free AI writer for the hook + SEO line
+    enabled: false
+    base_url: "https://api.groq.com/openai/v1"   # any OpenAI-compatible free API (Groq, Gemini, OpenRouter)
+    model: "llama-3.1-8b-instant"
+    api_key_env: "AI_API_KEY"                   # put the key in .env
+
+schedule:
+  timezone: "Asia/Kolkata"     # times below are India time (IST)
+  post_times: ["08:00", "17:00"]
+  min_hours_between_posts: 3   # cloud: never two posts closer than this
+  allow_early_minutes: 45      # cloud: GitHub-timer runs only post from 45 min before…
+  allow_late_minutes: 150      # …to 2.5 hours after a planned time (GitHub can be very late)
+  make_minutes_before: 150     # the ~60 s AI Reel takes 1-2.5 h to make: start early, post at the planned time
+  # Ayesha: 08:00 and 17:00 India time
+  jitter_minutes: 7            # random 0-7 min delay so posts look natural (0 = exact time)
+  grace_minutes: 60            # if the PC wakes up late, still post if < 60 min late
+
+content:
+  create_video: true           # build a short video (text card + zoom) for Instagram
+  video_duration_sec: 8
+  video_size: [1080, 1080]     # square = Instagram friendly
+  hashtags: "#halalincome #islamicfinance"   # only used for rss/html modes
+  caption_template: "{title}\n\n{excerpt}\n\n{hashtags}\n{link}"  # used for rss/html modes
+  fb_post_video: true          # post the Reel to your FB Page
+  fb_as_reel: true             # publish on Facebook as a REEL (falls back to normal video)
+  fb_post_link: false          # text-only FB post; off for quotes (video already has the caption)
+  ig_post_video: auto          # auto = also post to the linked Instagram once the token allows it
+
+# ---- Stories: the same Reel is also shared to the Facebook Page Story + Instagram Story ----
+stories:
+  enabled: true
+  facebook: true
+  instagram: true              # Instagram allows bot Stories only on a BUSINESS account (not Creator)
+  # Stories can be 60 s at most: a longer Reel plays a little faster in the Story (62 s -> 59 s). Nothing else changes.
+
+# ---- Ayesha answers comments by herself (free AI on GitHub, no key, no cost) ----
+replies:
+  enabled: true
+  profile: "ayesha_replies.json"  # Ayesha's persona: warm, practical, no fatwas, no personal financial advice
+  facebook: true
+  instagram: true
+  days_back: 7                 # answer comments on Reels from the last 7 days
+  posts_to_check: 14
+  max_per_run: 40              # at most 40 answers each time (twice a day)
+  max_per_person_per_post: 2
+  pause_seconds: [25, 60]      # wait between answers (looks human, avoids spam filters)
+  max_minutes: 25              # time limit per round (before and after each post)
+  # free AI model (Apache-2.0). Uncomment for a smaller/faster one:
+  # model_url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+  # Needs the token permissions: pages_manage_engagement, pages_read_user_content, instagram_manage_comments
+
+# Where generated media is exposed at a PUBLIC url (required by Instagram API,
+# which can only fetch media from a public URL — it cannot accept file uploads).
+hosting:
+  method: "copy"                 # "copy" (recommended) or "imgur" (images only)
+  serve_dir: "public"            # files are copied here; this dir must be web-served
+  base_url: "https://your-site.com/autopost"   # public URL that maps to serve_dir
+  imgur_client_id: ""            # needed only if method=imgur
+
+storage:
+  posted_db: "data/posted.json"  # remembers what was already posted (no duplicates)
+  downloads: "downloads"
+
+# The bot updates its own code from this public Google Drive folder (files named update-YYYYMMDD-HHMM.zip).
+auto_update:
+  enabled: true
+  drive_folder: "1XudxcLiC7mvDRaqUsJGZ5PPmXXwSKMbu"   # Ayesha's own update folder
