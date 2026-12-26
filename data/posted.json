@@ -1,22 +1,24 @@
 {
   "posted": [
     "38840dc5853a9aa0",
-    "f19a28180171785d"
+    "f19a28180171785d",
+    "a1d6ac7eb85c0a7f"
   ],
   "used_bg": [
     "mixkit:5031",
-    "mixkit:38853"
+    "mixkit:38853",
+    "mixkit:1774"
   ],
-  "last_bg": "mixkit:38853",
+  "last_bg": "mixkit:1774",
   "last_run": {
-    "at": "2026-12-25T11:30:00+00:00",
+    "at": "2026-12-26T02:30:00+00:00",
     "facebook": "ok",
     "instagram": "ok"
   },
-  "last_kind": "hadith",
-  "last_post_at": "2026-12-25T11:30:36+00:00",
+  "last_kind": "verse",
+  "last_post_at": "2026-12-26T02:30:38+00:00",
   "last_story": {
-    "at": "2026-12-25T11:30:36+00:00",
+    "at": "2026-12-26T02:30:38+00:00",
     "facebook": "ok",
     "instagram": "ok"
   },
