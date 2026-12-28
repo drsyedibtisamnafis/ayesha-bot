@@ -649,6 +649,13 @@ def make_reel(quote, author, background, output, cfg=None, talk=None, author_spo
         asz = int(acfg.get("size", 260))
         ax = (W - asz) // 2
         ay = int(acfg.get("top_y", 1250))
+        if avatar_seq and acfg.get("badge", "circle") != "cutout":
+            try:     # styled circle frames are a bit bigger (glow/shadow): keep the circle on the same spot
+                fw, fh_ = Image.open(avatar_seq % 0).size
+                if fw > asz:
+                    ax, ay = ax - (fw - asz) // 2, ay - (fh_ - asz) // 2
+            except Exception as e:
+                print(f"   [avatar] position: {e}")
         if avatar_seq and acfg.get("badge", "circle") == "cutout":
             try:     # no circle: centred, standing on the bottom edge of the video
                 fw, fh_ = Image.open(avatar_seq % 0).size

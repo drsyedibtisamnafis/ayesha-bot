@@ -615,9 +615,10 @@ class _LipFix:
     lips are found by colour, each lip is stretched outward (the opening between the lips is kept)
     and the colour is matched. Plain numpy, works on the 256x256 AI face."""
 
-    def __init__(self, ref256, pts256, strength=0.85):
+    def __init__(self, ref256, pts256, strength=0.85, lower=0.35):
         self.ok = False
         self.strength = float(strength)
+        self.lower = float(lower)
         L = np.asarray(pts256, np.float64)
         c1, c2 = L[61], L[291]
         self.cx0, self.cx1 = float(min(c1[0], c2[0])), float(max(c1[0], c2[0]))
@@ -701,7 +702,9 @@ class _LipFix:
                 c = np.polyfit(uu[keep], vv[keep], 4)
                 res = np.abs(np.polyval(c, uu) - vv)
                 keep = res <= max(1.5, np.percentile(res, 80))
-            out.append(np.polyval(np.polyfit(uu[keep], vv[keep], 4), u))
+            fit = np.polyval(np.polyfit(uu[keep], vv[keep], 4), u)
+            lo_, hi_ = np.percentile(vv[keep], 2), np.percentile(vv[keep], 98)
+            out.append(np.clip(fit, lo_ - 1.0, hi_ + 1.0))     # never beyond what was really measured
         # thickness never negative, inner edges in order
         out[0] = np.minimum(out[0], out[1])
         out[2] = np.maximum(out[2], out[1])
@@ -723,8 +726,13 @@ class _LipFix:
         tl = np.maximum(0, yb - yil)
         s = self.strength
         # target = her real lip thickness (only ever thicker, at most ~1.8x the AI lip)
-        tu_t = tu + s * np.clip(np.interp(u, self.u, self.tu0) - tu, 0, 0.8 * tu + 2)
-        tl_t = tl + s * np.clip(np.interp(u, self.u, self.tl0) - tl, 0, 0.5 * tl + 2)
+        sl = s * self.lower                                   # v2: lower lip only a little (it used to "hang")
+        tu_t = tu + s * np.clip(np.interp(u, self.u, self.tu0) - tu, 0, 0.5 * tu + 1.5)
+        tl_t = tl + sl * np.clip(np.interp(u, self.u, self.tl0) - tl, 0, 0.2 * tl + 1.0)
+        seen = (m > 0.5).sum(0)[xa:xa + len(u)] >= 3              # columns where lips were really found
+        seen = np.convolve(seen.astype(np.float32), np.ones(5) / 5, "same") > 0.99
+        tu_t = np.where(seen, tu_t, tu)
+        tl_t = np.where(seen, tl_t, tl)
         H, W = m.shape
         reg = a[y0:y0 + H, x0:x0 + W]
         sy = np.tile(np.arange(H, dtype=np.float32)[:, None], (1, W))
@@ -732,7 +740,7 @@ class _LipFix:
         for k in range(len(u)):
             x = xa + k
             ytp, ybp = yiu[k] - tu_t[k], yil[k] + tl_t[k]
-            mu_, ml_ = 2.0 * (yt[k] - ytp) + 5, 2.0 * (ybp - yb[k]) + 5
+            mu_, ml_ = 2.0 * (yt[k] - ytp) + 5, 3.0 * (ybp - yb[k]) + 6
             kd = [ytp - mu_, ytp, yiu[k], yil[k] + 1e-3, ybp, ybp + ml_]
             ks = [ytp - mu_, yt[k], yiu[k], yil[k] + 1e-3, yb[k], ybp + ml_]
             if not all(np.diff(kd) > 0):
@@ -742,7 +750,7 @@ class _LipFix:
         # fade the change out at the mouth corners (no seams)
         d = sy - ys[:, None]
         w = np.zeros(W, np.float32)
-        w[xa:xa + len(u)] = np.clip(np.minimum(u, 1 - u) / 0.12, 0, 1)
+        w[xa:xa + len(u)] = np.clip(np.minimum(u, 1 - u) / 0.22, 0, 1) ** 1.5
         w = np.convolve(np.pad(w, 3, mode="edge"), np.ones(7) / 7, "valid")
         d = d * w[None, :]
         d = np.apply_along_axis(lambda c: np.convolve(np.pad(c, 2, mode="edge"), np.ones(5) / 5, "valid"), 1, d)
@@ -759,6 +767,81 @@ class _LipFix:
         a = a.copy()
         a[y0:y0 + H, x0:x0 + W] = np.clip(out, 0, 255)
         return a
+
+
+class _LipWidth:
+    """MuseTalk draws her mouth NARROWER than in her real photo (about 75-80 % of the width), so the
+    lips looked smaller while she talks. This measures her real mouth width once and the AI mouth
+    width over ALL frames (median), then widens every AI frame with ONE fixed, smooth stretch
+    around the mouth. No colour masks and no per-frame guessing: nothing can smear or flicker."""
+
+    def __init__(self, ref256, pts256, patches, strength=1.0, max_scale=1.3, thick=1.0):
+        self.ok = False
+        L = np.asarray(pts256, np.float64)
+        self.cx = float((L[61, 0] + L[291, 0]) / 2)
+        self.mw = float(abs(L[291, 0] - L[61, 0]))
+        self.ymid = float((L[13, 1] + L[14, 1]) / 2)
+        if self.mw < 20:
+            return
+        w0 = self._width(np.asarray(ref256, np.float32))
+        keys = sorted(patches)
+        ws = [self._width(np.asarray(patches[k], np.float32)) for k in keys[::max(1, len(keys) // 300)]]
+        ws = np.array([w for w in ws if w == w and w > 0.3 * self.mw])
+        if w0 != w0 or len(ws) < 5:
+            return
+        self.ratio = float(w0 / np.median(ws))
+        sc = float(np.clip(self.ratio, 1.0, max_scale)) ** float(strength)
+        self.scale = sc
+        if sc < 1.02 and thick <= 1.0:
+            return
+        H = W = 256
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        a, b = 0.62 * self.mw, 1.05 * self.mw
+        dx = xx - self.cx
+        ax = np.abs(dx)
+        t = np.clip((ax - a) / (b - a), 0, 1)
+        t = t * t * (3 - 2 * t)                                   # smooth step
+        # inside the mouth: stretched by sc; outside: smoothly back to no change (always monotonic)
+        src = np.where(ax <= a, ax / sc, (a / sc) * (1 - t) + ax * t)
+        # vertical: full effect on the lips (and an open jaw), fading out above and below
+        dy = (yy - self.ymid) / self.mw
+        wy = np.clip((0.62 - np.abs(np.where(dy < 0, dy * 1.25, dy))) / 0.3, 0, 1)
+        wy = wy * wy * (3 - 2 * wy)
+        xs = self.cx + np.sign(dx) * src
+        self.xs = (xx + wy * (xs - xx)).astype(np.float32)
+        # fuller lips: a small fixed vertical stretch around the lip line (fades out like above)
+        th = float(thick)
+        wv = np.clip((0.42 - np.abs(np.where(dy < 0, dy * 1.4, dy))) / 0.22, 0, 1)
+        wv = wv * wv * (3 - 2 * wv) * (1 - t)
+        self.ys = (yy - wv * (yy - self.ymid) * (1 - 1 / th)).astype(np.float32) if th > 1.0 else yy
+        self.ok = True
+
+    def _width(self, a):
+        ya, yb = int(self.ymid - 0.06 * self.mw), int(self.ymid + 0.10 * self.mw)
+        xa, xb = int(max(0, self.cx - 0.75 * self.mw)), int(min(256, self.cx + 0.75 * self.mw))
+        reg = a[ya:yb, xa:xb]
+        r, g, b = reg[..., 0], reg[..., 1], reg[..., 2]
+        R = ((r - g) / (r + g + b + 1)).max(0)
+        R = np.convolve(R, np.ones(3) / 3, "same")
+        sk = np.median(np.r_[R[:8], R[-8:]])
+        pk = np.percentile(R, 95)
+        on = np.where(R > sk + 0.3 * (pk - sk))[0]
+        return float(on.max() - on.min()) if len(on) > 2 else float("nan")
+
+    def __call__(self, patch):
+        if not self.ok:
+            return patch
+        return _sample(np.asarray(patch, np.float32), self.xs, self.ys)
+
+
+class _Chain:
+    def __init__(self, *f):
+        self.f = [x for x in f if x is not None]
+
+    def __call__(self, p):
+        for f in self.f:
+            p = f(p)
+        return p
 
 
 class _LazyLips:
@@ -827,7 +910,222 @@ class _LazyLips:
         return g
 
 
+# ---------------------------------------------------------------- circle frame styles
+RING_STYLES = ("white", "gold", "story", "orbit", "pulse", "emerald_gold", "coin", "rose_glass", "scallop", "twin")
+
+
+class RingStyler:
+    """Frame around the round talking photo. avatar.ring_style:
+      white        - plain white ring (Zoya / Maryam)
+      gold         - metallic gold ring with a soft shadow
+      story        - Instagram-story colour ring that slowly turns, white gap inside
+      orbit        - thin white ring + a glowing arc that circles around her (tech look)
+      pulse        - coloured ring that softly glows while she speaks (voice light)
+      emerald_gold - deep emerald ring between two thin gold lines (classic Islamic look)
+      coin         - gold coin edge with fine ridges, slowly turning (money theme)
+      rose_glass   - frosted glass halo with a thin rose-gold line
+      scallop      - soft blush flower-like scalloped edge with a gold line
+      twin         - two thin rings turning in opposite directions (champagne + teal)
+    Colours: ring_rgb / accent_rgb. Output frames are bigger than `size` by `pad` on every side
+    (room for glow/shadow); reel_maker centres them on the same spot."""
+
+    def __init__(self, size, acfg):
+        self.size = int(size)
+        self.style = str(acfg.get("ring_style", "white")).lower()
+        if self.style not in RING_STYLES:
+            self.style = "white"
+        self.ring = max(6, self.size // 28) if self.style == "white" else max(8, self.size // 22)
+        if self.style in ("story", "coin", "scallop"):
+            self.ring = max(10, self.size // 20)
+        if self.style in ("rose_glass", "twin"):
+            self.ring = max(12, self.size // 18)
+        self.pad = 0 if self.style == "white" else int(self.size * 0.09)
+        self.D = self.size - 2 * self.ring
+        self.c1 = tuple(int(v) for v in acfg.get("ring_rgb", self._default_c1()))
+        self.c2 = tuple(int(v) for v in acfg.get("accent_rgb", self._default_c2()))
+        self.N = self.size + 2 * self.pad
+        S = 2                                         # drawn at 2x, then reduced (smooth edges)
+        self.S = S
+        N2 = self.N * S
+        yy, xx = np.mgrid[0:N2, 0:N2].astype(np.float32)
+        c = (N2 - 1) / 2
+        self.r = np.hypot(xx - c, yy - c) / S         # radius in output pixels
+        self.ang = (np.arctan2(yy - c, xx - c) + np.pi) / (2 * np.pi)   # 0..1
+        R = self.size / 2
+        self.R = R
+        self.anims = []
+        self.static = self._build()
+        if self.anim is not None:                  # older single-layer styles
+            spd = 360 / (6.0 if self.style == "orbit" else 14.0)
+            self.anims = [(self.anim[0], self.anim[1], spd)] + self.anims
+        self.r = self.ang = None
+
+    def _default_c1(self):
+        return {"gold": (212, 175, 55), "story": (214, 41, 118), "orbit": (255, 255, 255),
+                "pulse": (16, 185, 129), "emerald_gold": (6, 95, 70), "coin": (190, 150, 50),
+                "rose_glass": (183, 110, 121), "scallop": (246, 214, 216), "twin": (231, 209, 160)}.get(self.style, (255, 255, 255))
+
+    def _default_c2(self):
+        return {"gold": (255, 236, 170), "story": (254, 218, 117), "orbit": (34, 211, 238),
+                "pulse": (110, 231, 183), "emerald_gold": (224, 186, 92), "coin": (255, 232, 150),
+                "rose_glass": (240, 190, 180), "scallop": (214, 175, 90), "twin": (45, 180, 170)}.get(self.style, (255, 255, 255))
+
+    def _ringmask(self, r0, r1, soft=0.8):
+        r = self.r
+        return np.clip(np.minimum(r - r0, r1 - r) / soft + 0.5, 0, 1)
+
+    def _img(self, rgb, a):
+        out = np.concatenate([rgb, (a * 255)[..., None]], -1)
+        im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+        return im.resize((self.N, self.N), Image.LANCZOS)
+
+    def _glow(self, r_mid, width, strength):
+        d = np.abs(self.r - r_mid)
+        return np.exp(-(d / width) ** 2) * strength
+
+    def _build(self):
+        R, rg = self.R, self.ring
+        st = self.style
+        H = self.r.shape
+        z = np.zeros(H + (3,), np.float32)
+        c1, c2 = np.array(self.c1, np.float32), np.array(self.c2, np.float32)
+        self.anim = None
+        if st == "white":
+            a = self._ringmask(-1, R)
+            return self._img(z + 255, a)
+        if st == "gold":
+            # metallic: light/dark bands around the ring + shadow below
+            t = 0.5 + 0.5 * np.cos((self.ang * 2 + 0.15) * 2 * np.pi)
+            band = 0.5 + 0.5 * np.cos((self.r - (R - rg / 2)) / (rg / 2) * np.pi / 2)
+            col = c1[None, None] * (1 - t[..., None]) + c2[None, None] * t[..., None]
+            col = col * (0.75 + 0.25 * band[..., None])
+            ringa = self._ringmask(R - rg, R)
+            sh = self._glow(R + 2, self.pad * 0.55, 0.45) * (self.r > R - rg)
+            rgb = col * ringa[..., None]
+            a = np.maximum(ringa, sh)
+            rgb = np.where(ringa[..., None] > 0, rgb / np.maximum(a, 1e-3)[..., None], 0)
+            return self._img(rgb, a)
+        if st == "emerald_gold":
+            outer = self._ringmask(R - 3, R)
+            inner = self._ringmask(R - rg, R - rg + 3)
+            body = self._ringmask(R - rg + 3, R - 3)
+            sh = self._glow(R + 2, self.pad * 0.5, 0.4) * (self.r > R - rg)
+            rgb = c2 * np.maximum(outer, inner)[..., None] + c1 * body[..., None]
+            ringa = np.clip(outer + inner + body, 0, 1)
+            a = np.maximum(ringa, sh)
+            rgb = np.where(ringa[..., None] > 0, rgb / np.maximum(ringa, 1e-3)[..., None], 0)
+            return self._img(rgb, a)
+        if st == "story":
+            stops = np.array([(254, 218, 117), (250, 126, 30), (214, 41, 118), (150, 47, 191),
+                              (79, 91, 213), (254, 218, 117)], np.float32)
+            x = self.ang * (len(stops) - 1)
+            i0 = np.clip(np.floor(x).astype(int), 0, len(stops) - 2)
+            f = (x - i0)[..., None]
+            col = stops[i0] * (1 - f) + stops[i0 + 1] * f
+            gap = max(3, rg // 3)
+            ringa = self._ringmask(R - rg + gap, R)
+            white = self._ringmask(R - rg, R - rg + gap)
+            col_img = self._img(col, ringa)                      # turns (animated)
+            self.anim = ("rotate", col_img)
+            return self._img(z + 255, white)
+        if st == "orbit":
+            # dark glass track + a bright arc with a glowing head that circles around her
+            track = self._ringmask(R - rg, R)
+            line = self._ringmask(R - rg, R - rg + 2)
+            rgb = np.array([15, 23, 42], np.float32)[None, None] * (1 - line[..., None]) + 255 * line[..., None]
+            a = np.maximum(track * 0.78, line)
+            tail = np.clip(1 - self.ang / 0.42, 0, 1) ** 0.6 * (self.ang < 0.42)
+            arc = self._ringmask(R - rg + 2, R) * tail
+            glow = self._glow(R - rg / 2, rg * 1.3, 0.9) * tail * (self.r > R - rg)
+            hd = (self.r - (R - rg / 2)) ** 2 + (np.minimum(self.ang, 1 - self.ang) * 2 * np.pi * R) ** 2
+            head = np.exp(-hd / (rg * 0.75) ** 2)
+            a2 = np.clip(np.maximum(np.maximum(arc * 1.2, glow), head), 0, 1)
+            rgb2 = c2[None, None] * (1 - head[..., None]) + 255 * head[..., None]
+            self.anim = ("rotate", self._img(rgb2, a2))
+            return self._img(rgb, a)
+        if st == "pulse":
+            ringa = self._ringmask(R - rg, R)
+            inner = self._ringmask(R - rg, R - rg + 2)
+            rgb = c1[None, None] * (1 - inner[..., None]) + c2[None, None] * inner[..., None]
+            glow = self._glow(R, self.pad * 0.6, 1.0) * (self.r > R - rg / 2)
+            self.anim = ("pulse", self._img(z + c2, glow))
+            return self._img(rgb, ringa)
+        if st == "coin":
+            ridge = 0.5 + 0.5 * np.cos(self.ang * 2 * np.pi * 120)
+            band = 0.5 + 0.5 * np.cos((self.r - (R - rg / 2)) / (rg / 2) * np.pi / 2)
+            t = 0.5 + 0.5 * np.cos((self.ang * 2 + 0.15) * 2 * np.pi)
+            col = c1[None, None] * (1 - t[..., None]) + c2[None, None] * t[..., None]
+            outer = self._ringmask(R - rg * 0.55, R)
+            col = col * np.where(outer > 0.5, 0.72 + 0.28 * ridge, 0.85 + 0.15 * band)[..., None]
+            ringa = self._ringmask(R - rg, R)
+            line = self._ringmask(R - rg * 0.58, R - rg * 0.5)
+            col = col * (1 - 0.35 * line[..., None])
+            sh = self._glow(R + 2, self.pad * 0.55, 0.45) * (self.r > R - rg)
+            self.anims = [("rotate", self._img(col, ringa), 360 / 24.0)]
+            return self._img(z, sh)
+        if st == "rose_glass":
+            glass = self._ringmask(R - rg, R) * 0.42
+            line = self._ringmask(R - rg, R - rg + 3)
+            rim = self._ringmask(R - 1.5, R) * 0.8
+            t = (0.5 + 0.5 * np.cos((self.ang + 0.1) * 2 * np.pi))[..., None]
+            rose = c1[None, None] * (1 - t) + c2[None, None] * t
+            rgb = np.where(line[..., None] > 0, rose, 255.0)
+            a = np.clip(np.maximum(np.maximum(glass, line), rim), 0, 1)
+            sh = self._glow(R + 3, self.pad * 0.6, 0.35) * (self.r > R - 2)
+            a2 = np.maximum(a, sh)
+            rgb = np.where(a[..., None] > 0.01, rgb, 0)
+            return self._img(rgb, a2)
+        if st == "scallop":
+            n = 24
+            edge = R - rg * 0.45 * (1 - np.abs(np.cos(np.pi * n * self.ang)) ** 0.6)
+            body = np.clip(np.minimum(self.r - (R - rg), edge - self.r) / 0.8 + 0.5, 0, 1)
+            line = self._ringmask(R - rg, R - rg + 2.5)
+            rgb = c1[None, None] * (1 - line[..., None]) + c2[None, None] * line[..., None]
+            sh = self._glow(R, self.pad * 0.5, 0.3) * (self.r > R - rg)
+            ringa = np.clip(np.maximum(body, line), 0, 1)
+            self.anims = [("rotate", self._img(rgb, ringa), 360 / 40.0)]
+            return self._img(z, sh)
+        if st == "twin":
+            w = 3.5
+            dash = (np.cos(self.ang * 2 * np.pi * 36) > -0.35).astype(np.float32)
+            o_ring = self._ringmask(R - w, R) * dash
+            i_ring = self._ringmask(R - rg, R - rg + w)
+            dots = np.zeros_like(self.r)
+            for k in range(3):
+                da = np.minimum(np.abs(self.ang - k / 3), 1 - np.abs(self.ang - k / 3)) * 2 * np.pi * (R - rg + w / 2)
+                dots = np.maximum(dots, np.exp(-((self.r - (R - rg + w / 2)) ** 2 + da ** 2) / 4.5 ** 2))
+            gap = self._ringmask(R - rg + w, R - w) * 0.35
+            sh = self._glow(R + 2, self.pad * 0.5, 0.35) * (self.r > R - rg)
+            base_a = np.maximum(gap, sh)
+            base_rgb = np.where(gap[..., None] > 0.01, np.array([20, 30, 40], np.float32), 0) + z
+            ia = np.clip(np.maximum(i_ring, dots), 0, 1)
+            self.anims = [("rotate", self._img(z + c1, o_ring), 360 / 30.0),
+                          ("rotate", self._img(z + c2 * (1 - dots[..., None]) + 255 * dots[..., None], ia), -360 / 18.0)]
+            return self._img(base_rgb, base_a)
+        return self._img(z + 255, self._ringmask(-1, R))
+
+    def frame(self, face, mask, i, loud=0.0, fps=30):
+        """face: D x D image; mask: D x D circle mask. Returns the RGBA badge for frame i."""
+        N, pad, rg = self.N, self.pad, self.ring
+        out = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+        for kind, img, spd in self.anims:
+            if kind == "pulse":
+                lvl = float(np.clip(0.25 + 0.9 * loud, 0, 1))
+                g = img.copy()
+                g.putalpha(img.getchannel("A").point(lambda v: int(v * lvl)))
+                out.alpha_composite(g)
+        out.alpha_composite(self.static)
+        for kind, img, spd in self.anims:
+            if kind == "rotate":
+                out.alpha_composite(img.rotate(-spd * i / fps, resample=Image.BICUBIC))
+        out.paste(face, (pad + rg, pad + rg), mask)
+        return out
+
+
 def _ai_mouth(rig, track, sr, acfg, log=print):
+    if os.environ.get("LIPTEST_CFG"):                    # test-only: override settings from env (JSON)
+        import json as _j
+        acfg = dict(acfg); acfg.update(_j.loads(os.environ["LIPTEST_CFG"]))
     """Run MuseTalk on the still face. Returns (patches[25fps], weights[25fps], box, mask) or None."""
     import time
     from PIL import ImageFilter
@@ -876,6 +1174,12 @@ def _ai_mouth(rig, track, sr, acfg, log=print):
     budget = float(os.environ.get("AI_MAX_MINUTES", acfg.get("ai_max_minutes", 45))) * 60
     patches = {}
     t1 = time.time()
+    cache_f = os.environ.get("MUSETALK_CACHE")          # testing only: reuse AI lips between test renders
+    if cache_f and os.path.exists(cache_f):
+        z = np.load(cache_f)
+        patches = {int(k): z[k] for k in z.files}
+        idx, extra, first = [], [], 0
+        log(f"   [lipsync] {len(patches)} AI lip frames loaded from cache")
     for k in range(0, len(idx), batch):
         sel = idx[k:k + batch]
         outs = mt.generate(ref, chunks[sel], batch=len(sel), log=lambda *_: None)
@@ -909,18 +1213,36 @@ def _ai_mouth(rig, track, sr, acfg, log=print):
         if n_fill == len(extra):
             log(f"   [lipsync] every frame has real AI lips ({len(patches)} frames)")
         idx = sorted(patches)
+    if cache_f and not os.path.exists(cache_f):
+        np.savez(cache_f, **{str(k): v for k, v in patches.items()})
+    idx = sorted(patches) if cache_f else idx
     # small 256px faces are kept; each one is resized + colour matched only when its frame is drawn
     # (keeps memory low: a 60 s Reel has ~1100 lip frames)
+    if os.environ.get("LIPTEST_DUMP"):                   # test-only: save the reference face for offline tests
+        np.savez(os.environ["LIPTEST_DUMP"], crop=crop, P=P, box=np.array(box))
     fix = None
     if acfg.get("lip_match", True):
         try:
             L256 = (P - np.array(box[:2], np.float64)) * np.array([256.0 / bw, 256.0 / bh])
-            fix = _LipFix(crop, L256, float(acfg.get("lip_match_strength", 0.85)))
+            fix = _LipFix(crop, L256, float(acfg.get("lip_match_strength", 0.85)),
+                          float(acfg.get("lip_match_lower", 0.35)))
             log(f"   [lipsync] lip match: {'on' if fix.ok else 'off (lips not found)'}")
             fix = fix if fix.ok else None
         except Exception as e:
             log(f"   [lipsync] lip match skipped: {e}")
             fix = None
+    if acfg.get("lip_width", False):          # v3: AI mouth as wide as her real mouth
+        try:
+            L256 = (P - np.array(box[:2], np.float64)) * np.array([256.0 / bw, 256.0 / bh])
+            lw = _LipWidth(crop, L256, patches, float(acfg.get("lip_width_strength", 1.0)),
+                           float(acfg.get("lip_width_max", 1.3)), float(acfg.get("lip_thick", 1.0)))
+            if lw.ok:
+                log(f"   [lipsync] mouth width: AI mouth widened x{lw.scale:.2f} (measured {lw.ratio:.2f})")
+                fix = _Chain(lw, fix)
+            else:
+                log("   [lipsync] mouth width: no change needed")
+        except Exception as e:
+            log(f"   [lipsync] mouth width skipped: {e}")
     lips = (P[UP_OUT + LO_OUT[::-1]] - np.array(box[:2], np.float64)) if len(P) > 409 else None
     if lips is not None:   # outer lip outline in order: upper left->right, lower right->left
         lips = np.concatenate([P[[61] + UP_OUT + [291]], P[LO_OUT[::-1]]]) - np.array(box[:2], np.float64)
@@ -1339,7 +1661,9 @@ def render_frames(track, sr, acfg, out_dir, n_frames, fps=30, seed=None, face=No
     blink = _natural_blinks(n_frames, fps, rng, talk)
 
     size = int(acfg.get("size", 340))
-    ring = max(6, size // 28)
+    styler = RingStyler(size, acfg) if str(acfg.get("ring_style", "white")).lower() != "white" else None
+    ring = styler.ring if styler else max(6, size // 28)
+    loud_s = np.convolve(np.pad(np.asarray(loud, np.float32), 4, mode="edge"), np.ones(9) / 9, "valid")[:n_frames]
     D = size - 2 * ring
     mask = Image.new("L", (D * 2, D * 2), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, D * 2 - 1, D * 2 - 1), fill=255)
@@ -1510,7 +1834,10 @@ def render_frames(track, sr, acfg, out_dir, n_frames, fps=30, seed=None, face=No
         v = rig.vis / sc
         c0 = (rig.side - v) / 2
         facei = fr.resize((D, D), Image.LANCZOS, box=(c0, c0, c0 + v, c0 + v))
-        badge = ring_img.copy()
-        badge.paste(facei, (ring, ring), mask)
+        if styler is not None:
+            badge = styler.frame(facei, mask, i, float(loud_s[i]) if i < len(loud_s) else 0.0, fps)
+        else:
+            badge = ring_img.copy()
+            badge.paste(facei, (ring, ring), mask)
         badge.save(out_dir / f"f{i:05d}.png", compress_level=1)
     return str(out_dir / "f%05d.png")
